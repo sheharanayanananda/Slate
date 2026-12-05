@@ -132,7 +132,7 @@ struct SettingsView: View {
             }
         } label: {
             VStack(spacing: 3) {
-                Text("Slate Agentic \(appVersion)")
+                Text("Slate Genesis \(appVersion)")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.primary)
                 
