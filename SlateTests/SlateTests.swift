@@ -1,5 +1,6 @@
 import Testing
 import UIKit
+import SwiftData
 @testable import Slate
 
 struct SlateTests {
@@ -201,6 +202,86 @@ struct SlateTests {
         // Serialization must roundtrip accurately
         let serialized = NativeTextView.serializeToString(attributed: attr)
         #expect(serialized == checklistMarkdown)
+    }
+
+    @Test @MainActor func testDemoFixturesCoverMarkdownBlockTypes() throws {
+        let session = DemoContent.booleanAlgebraSession
+        let assistantMessage = try #require(session.messages.first(where: { $0.role == "assistant" }))
+        let blockTypes = Set(SlateMarkdownParser.parse(assistantMessage.content).map { block -> String in
+            switch block {
+            case .heading: return "heading"
+            case .paragraph: return "paragraph"
+            case .bulletList: return "bullet"
+            case .numberedList: return "numbered"
+            case .checklist: return "checklist"
+            case .codeBlock: return "code"
+            case .blockquote: return "blockquote"
+            case .alert: return "alert"
+            case .table: return "table"
+            case .horizontalRule: return "rule"
+            case .genui: return "genui"
+            case .latex: return "latex"
+            }
+        })
+
+        #expect(blockTypes.isSuperset(of: [
+            "heading", "paragraph", "bullet", "numbered", "checklist", "code",
+            "blockquote", "alert", "table", "rule", "genui", "latex"
+        ]))
+        #expect(assistantMessage.content.contains("**true/false values**"))
+
+        let seededOnce = DemoContent.addingBooleanAlgebraSession(to: [])
+        let seededTwice = DemoContent.addingBooleanAlgebraSession(to: seededOnce)
+        #expect(seededTwice.count == 1)
+        #expect(seededTwice.first?.id == DemoContent.booleanAlgebraSessionID)
+        #expect(seededTwice.first?.messages.map(\.role) == ["user", "assistant"])
+    }
+
+    @Test @MainActor func testDemoNotesSeedAsEditableSavedNotesWithoutDuplicates() throws {
+        let suiteName = "SlateTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let container = try ModelContainer(
+            for: SlateModel.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = container.mainContext
+
+        try DemoContentSeeder.seedNotes(in: context, defaults: defaults)
+        try DemoContentSeeder.seedNotes(in: context, defaults: defaults)
+
+        var savedNotes = try context.fetch(FetchDescriptor<SlateModel>())
+        #expect(savedNotes.count == DemoNote.all.count)
+
+        let sample = try #require(savedNotes.first(where: { $0.id == DemoNote.showcase.id }))
+        sample.desc += "\nEdited through normal note storage."
+        try context.save()
+
+        let createdNote = SlateModel(id: "user-created-test-note", title: "My note", desc: "Saved normally.")
+        context.insert(createdNote)
+        try context.save()
+
+        savedNotes = try context.fetch(FetchDescriptor<SlateModel>())
+        #expect(savedNotes.count == DemoNote.all.count + 1)
+        #expect(savedNotes.first(where: { $0.id == DemoNote.showcase.id })?.desc.contains("Edited through normal note storage.") == true)
+        #expect(savedNotes.first(where: { $0.id == createdNote.id })?.desc == "Saved normally.")
+    }
+
+    @Test func testDemoModeSettingPersists() throws {
+        let defaults = UserDefaults.standard
+        let previousValue = defaults.object(forKey: "demo_mode_enabled")
+        defer {
+            if let previousValue {
+                defaults.set(previousValue, forKey: "demo_mode_enabled")
+            } else {
+                defaults.removeObject(forKey: "demo_mode_enabled")
+            }
+        }
+
+        let settings = SettingsViewModel()
+        settings.isDemoModeEnabled.toggle()
+        #expect(defaults.bool(forKey: "demo_mode_enabled") == settings.isDemoModeEnabled)
     }
 }
 

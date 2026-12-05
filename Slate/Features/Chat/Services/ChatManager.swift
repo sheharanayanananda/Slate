@@ -135,14 +135,34 @@ final class ChatManager {
         return sessions
     }
     
-    private func saveSessions(_ targetSessions: [ChatSession]) {
-        guard let url = getSessionsFileURL() else { return }
+    @discardableResult
+    private func saveSessions(_ targetSessions: [ChatSession]) -> Bool {
+        guard let url = getSessionsFileURL() else { return false }
         do {
             let data = try JSONEncoder().encode(targetSessions)
-            try data.write(to: url)
+            try data.write(to: url, options: .atomic)
+            return true
         } catch {
             print("Failed to save chat sessions: \(error)")
+            return false
         }
+    }
+
+    func seedBooleanAlgebraSessionIfNeeded(defaults: UserDefaults = .standard) throws {
+        guard !defaults.bool(forKey: DemoContentSeeder.chatSeededKey) else { return }
+
+        let updatedSessions = DemoContent.addingBooleanAlgebraSession(to: sessions)
+        guard updatedSessions.count > sessions.count else {
+            defaults.set(true, forKey: DemoContentSeeder.chatSeededKey)
+            return
+        }
+
+        guard saveSessions(updatedSessions) else {
+            throw DemoContentSeedError.chatPersistenceFailed
+        }
+
+        sessions = updatedSessions
+        defaults.set(true, forKey: DemoContentSeeder.chatSeededKey)
     }
     
     func saveCurrentState() {

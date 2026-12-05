@@ -10,7 +10,7 @@ import SwiftUI
 struct ChatHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var chatManager = ChatManager.shared
-    
+
     var body: some View {
         NavigationStack {
             List {
@@ -25,14 +25,14 @@ struct ChatHistoryView: View {
                                 Text(session.title.isEmpty ? "New Chat" : session.title)
                                     .font(.system(size: 16, weight: .medium))
                                     .foregroundColor(.primary)
-                                
+
                                 Text(formatDate(session.lastUpdated))
                                     .font(.system(size: 12))
                                     .foregroundColor(.secondary)
                             }
-                            
+
                             Spacer()
-                            
+
                             if chatManager.activeSessionId == session.id {
                                 Image(systemName: "checkmark.circle.fill")
                                     .foregroundColor(.accentColor)
@@ -54,7 +54,7 @@ struct ChatHistoryView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
     }
-    
+
     private func formatDate(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .short

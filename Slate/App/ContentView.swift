@@ -19,8 +19,10 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showChatView = false
     @State private var unreadNotesCount = 0
+    @State private var demoContentError: String?
 
     @State private var settingsViewModel = SettingsViewModel()
+    @AppStorage("demo_mode_enabled") private var demoModeEnabled = false
 
     @Environment(\.modelContext) private var context
 
@@ -47,7 +49,7 @@ struct ContentView: View {
                     }
                 }
                 .badge(unreadNotesCount > 0 ? Text("\(unreadNotesCount)") : nil)
-                
+
                 Tab((editingNote == nil || editingNote?.modelContext == nil) ? "New" : "Edit", systemImage: (editingNote == nil || editingNote?.modelContext == nil) ? "plus" : "pencil", value: .create) {
                     NavigationStack {
                         CreateTabView(
@@ -56,10 +58,11 @@ struct ContentView: View {
                         )
                     }
                 }
-                
+
                 Tab("Slate", systemImage: "snowflake", value: .intelligence, role: .search) {
                     Color.clear
                 }
+
             }
             .fullScreenCover(isPresented: $showSettings) {
                 NavigationStack {
@@ -88,11 +91,40 @@ struct ContentView: View {
                 showChatView = false
             }
         }
+        .onChange(of: demoModeEnabled) { _, isEnabled in
+            if isEnabled {
+                seedDemoContentIfNeeded()
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("PulseNotesTab"))) { _ in
             if activeTab != .notes {
                 unreadNotesCount += 1
             }
         }
+        .task {
+            if demoModeEnabled {
+                seedDemoContentIfNeeded()
+            }
+        }
+        .alert("Couldn't Add Sample Content", isPresented: Binding(
+            get: { demoContentError != nil },
+            set: { if !$0 { demoContentError = nil } }
+        )) {
+            Button("OK", role: .cancel) {
+                demoContentError = nil
+            }
+        } message: {
+            Text(demoContentError ?? "An unknown error occurred.")
+        }
     }
-    
+
+    @MainActor
+    private func seedDemoContentIfNeeded() {
+        do {
+            try DemoContentSeeder.seedNotes(in: context)
+            try ChatManager.shared.seedBooleanAlgebraSessionIfNeeded()
+        } catch {
+            demoContentError = error.localizedDescription
+        }
+    }
 }

@@ -12,7 +12,7 @@ struct SlateTabView: View {
     // MARK: - Properties
     @Environment(\.modelContext) private var context
     @Query(sort: \SlateModel.created_at, order: .reverse) private var notes: [SlateModel]
-    
+
     @State private var noteToShare: SlateModel?
     @State private var showShareOptions = false
     @State private var showShareSheet = false
@@ -77,14 +77,14 @@ struct SlateTabView: View {
                             shareItems = [itemSource]
                             showShareSheet = true
                         }
-                        
+
                         Button("Save as PDF") {
                             if let pdfURL = NoteSharingHelper.generatePDF(for: note) {
                                 shareItems = [pdfURL]
                                 showShareSheet = true
                             }
                         }
-                        
+
                         Button("Save as Text") {
                             if let textURL = NoteSharingHelper.generateTextFile(for: note) {
                                 shareItems = [textURL]
@@ -100,12 +100,12 @@ struct SlateTabView: View {
                         Image(systemName: "snowflake")
                             .font(.system(size: 55))
                             .foregroundColor(.primary)
-                        
+
                         VStack(spacing: 6) {
                             Text("Slate")
                                 .font(.system(size: 25, weight: .bold))
                                 .foregroundColor(.primary)
-                            
+
                             Text("Capture your thoughts")
                                 .font(.system(size: 15))
                                 .foregroundColor(.secondary)
@@ -134,7 +134,7 @@ struct SlateTabView: View {
         }
     }
     // MARK: - Supporting Functions
-    
+
     private func renderPreview(for text: String) -> AttributedString {
         let lines = text.components(separatedBy: .newlines)
             .map { line -> String in
@@ -151,7 +151,7 @@ struct SlateTabView: View {
                 return cleaned
             }
             .filter { !$0.isEmpty }
-        
+
         let previewText = lines.prefix(3).joined(separator: "\n")
         let mdOptions = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         if let attrStr = try? AttributedString(markdown: previewText, options: mdOptions) {
@@ -159,7 +159,7 @@ struct SlateTabView: View {
         }
         return AttributedString(previewText)
     }
-    
+
 
 }
 

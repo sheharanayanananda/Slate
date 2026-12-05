@@ -50,6 +50,11 @@ enum KeyValidationStatus: Equatable {
 final class SettingsViewModel {
     var apiKey: String = ""
     var validationStatus: KeyValidationStatus = .empty
+    var isDemoModeEnabled = UserDefaults.standard.bool(forKey: "demo_mode_enabled") {
+        didSet {
+            UserDefaults.standard.set(isDemoModeEnabled, forKey: "demo_mode_enabled")
+        }
+    }
 
     private var savedApiKey: String = ""
     private var validationTask: Task<Void, Never>?

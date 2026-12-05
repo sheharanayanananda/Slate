@@ -11,17 +11,17 @@ struct SettingsView: View {
     // MARK: - Properties
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
-    
+
     @Bindable var viewModel: SettingsViewModel
     var onDismiss: (() -> Void)? = nil
 
     @State private var showKey: Bool = false
-    
+
     // MARK: - UI Code
     var body: some View {
         List {
             // Ollama API Key Row
-            Section { 
+            Section {
                 HStack(spacing: 12) {
                     Image(systemName: "key.fill")
                         .font(.system(size: 13, weight: .semibold))
@@ -31,7 +31,7 @@ struct SettingsView: View {
                             RoundedRectangle(cornerRadius: 7, style: .continuous)
                                 .fill(colorScheme == .dark ? Color.white : Color.black)
                         )
-                    
+
                     if showKey {
                         TextField("Ollama API Key", text: $viewModel.apiKey)
                             .autocorrectionDisabled()
@@ -41,7 +41,7 @@ struct SettingsView: View {
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                     }
-                    
+
                     Button(action: { showKey.toggle() }) {
                         Image(systemName: showKey ? "eye.slash" : "eye")
                             .font(.system(size: 14))
@@ -49,7 +49,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                
+
                 if viewModel.validationStatus != .empty {
                     HStack(spacing: 8) {
                         if viewModel.validationStatus == .checking {
@@ -60,14 +60,14 @@ struct SettingsView: View {
                                 .foregroundColor(viewModel.validationStatus.color)
                                 .font(.system(size: 13, weight: .semibold))
                         }
-                        
+
                         Text(viewModel.validationStatus.message)
                             .font(.subheadline)
                             .foregroundColor(viewModel.validationStatus.color)
                     }
                 }
             }
-            
+
             // How to obtain API Key
             Section {
                 VStack(alignment: .leading, spacing: 6) {
@@ -78,7 +78,7 @@ struct SettingsView: View {
                 .font(.footnote)
                 .foregroundColor(.secondary)
                 .padding(.vertical, 2)
-                
+
                 Link(destination: URL(string: "https://ollama.com")!) {
                     HStack {
                         Text("Get Ollama API Key")
@@ -89,6 +89,13 @@ struct SettingsView: View {
                             .foregroundColor(.secondary)
                     }
                 }
+            }
+
+            Section("Demo Mode") {
+                Toggle("Enable Demo Mode", isOn: $viewModel.isDemoModeEnabled)
+                Text("Add sample notes and a sample chat to your regular content. They behave like your other notes and conversations.")
+                    .font(.footnote)
+                    .foregroundColor(.secondary)
             }
         }
         .listStyle(.insetGrouped)
@@ -114,7 +121,7 @@ struct SettingsView: View {
             viewModel.handleApiKeyChange()
         }
     }
-    
+
     // MARK: - Bottom Developer Footer (Native Menu)
     @ViewBuilder
     private var bottomDeveloperFooter: some View {
@@ -124,7 +131,7 @@ struct SettingsView: View {
                     Label("Thineth Shehara", systemImage: "person.crop.circle")
                 }
             }
-            
+
             if let slateUrl = URL(string: "https://shehara.dayzsolutions.com/slate") {
                 Link(destination: slateUrl) {
                     Label("Project Slate", systemImage: "snowflake")
@@ -135,7 +142,7 @@ struct SettingsView: View {
                 Text("Slate Genesis \(appVersion)")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundColor(.primary)
-                
+
                 Text("Engineered By Thineth")
                     .font(.system(size: 11, weight: .regular))
                     .foregroundColor(.secondary)
@@ -149,7 +156,7 @@ struct SettingsView: View {
             HapticManager.trigger(.light)
         })
     }
-    
+
     private var appVersion: String {
         let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"
         return "v\(version)"
@@ -160,7 +167,7 @@ struct SettingsView: View {
 extension SettingsView {
     private func dismissView() {
         HapticManager.trigger(.light)
-        
+
         viewModel.savePendingChanges()
         if let onDismiss = onDismiss {
             onDismiss()
