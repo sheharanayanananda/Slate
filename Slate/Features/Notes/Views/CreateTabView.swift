@@ -23,11 +23,8 @@ struct CreateTabView: View {
     @Binding var activeTab: ContentView.TabIdentifier
 
     @Environment(\.modelContext) private var context
-    @State private var showEmptyWarning: Bool = false
-    @State private var isOrganizing: Bool = false
-    @State private var errorMessage: String? = nil
-    @State private var showErrorAlert: Bool = false
     @State private var wasTitlePreGenerated: Bool = false
+    @State private var autoSaveTask: Task<Void, Never>? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -78,35 +75,24 @@ struct CreateTabView: View {
         .onAppear {
             loadNote(editingNote)
         }
+        .onDisappear {
+            autoSaveImmediately()
+        }
         .onChange(of: editingNote) { _, newValue in
             loadNote(newValue)
+        }
+        .onChange(of: blockItems) { _, _ in
+            scheduleAutoSave()
         }
         .navigationTitle(navTitle)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel", systemImage: "xmark", role: .cancel) { cancel() }
-                    .disabled(isOrganizing)
-            }
             ToolbarItem(placement: .confirmationAction) {
-                if isOrganizing {
-                    ProgressView()
-                } else {
-                    Button("Save", systemImage: "checkmark", role: .confirm) { saveNote() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(blockItems.isEmpty || (blockItems.count == 1 && blockItems[0].rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                Button(action: finishEditing) {
+                    Image(systemName: "checkmark")
                 }
+                .accessibilityLabel("Done")
             }
-        }
-        .alert("Empty Note", isPresented: $showEmptyWarning) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("Can't save an empty note.")
-        }
-        .alert("Organizer Error", isPresented: $showErrorAlert) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text(errorMessage ?? "An unknown error occurred.")
         }
     }
 
@@ -120,42 +106,69 @@ struct CreateTabView: View {
 // MARK: - Main Functions
 
 extension CreateTabView {
-    private func saveNote() {
-        text = NoteBlockUtility.combineBlockItems(blockItems)
-        let trimmedDesc = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedDesc.isEmpty { showEmptyWarning = true; return }
-
-        let targetNote: SlateModel
-        let initialTitle = generateInitialTitle(from: trimmedDesc)
-
-        if let note = editingNote {
-            note.desc = trimmedDesc
-            if note.title.isEmpty { note.title = initialTitle }
-            targetNote = note
-            if targetNote.modelContext == nil { context.insert(targetNote) }
-        } else {
-            targetNote = SlateModel(title: initialTitle, desc: trimmedDesc)
-            context.insert(targetNote)
+    private func scheduleAutoSave() {
+        autoSaveTask?.cancel()
+        autoSaveTask = Task {
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                saveCurrentChanges()
+            }
         }
+    }
 
-        if !wasTitlePreGenerated {
-            Task { await generateTitleInBackground(for: targetNote, content: trimmedDesc) }
-        }
+    private func autoSaveImmediately() {
+        autoSaveTask?.cancel()
+        autoSaveTask = nil
+        saveCurrentChanges()
+    }
 
+    private func finishEditing() {
+        autoSaveImmediately()
         reset()
         activeTab = .notes
     }
 
-    private func cancel() {
-        reset()
-        activeTab = .notes
+    private func saveCurrentChanges() {
+        let combined = NoteBlockUtility.combineBlockItems(blockItems)
+        text = combined
+        let trimmedDesc = combined.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // If editing an existing note
+        if let note = editingNote, note.modelContext != nil {
+            note.desc = combined
+            if note.title.isEmpty || note.title == "New Note" {
+                let initialTitle = generateInitialTitle(from: trimmedDesc)
+                if !initialTitle.isEmpty {
+                    note.title = initialTitle
+                }
+            }
+            try? context.save()
+            return
+        }
+
+        // If it's a new note and user has typed content, create and persist it
+        if !trimmedDesc.isEmpty {
+            let initialTitle = generateInitialTitle(from: trimmedDesc)
+            let newNote = SlateModel(title: initialTitle, desc: combined)
+            context.insert(newNote)
+            try? context.save()
+            editingNote = newNote
+
+            if !wasTitlePreGenerated {
+                Task { await generateTitleInBackground(for: newNote, content: trimmedDesc) }
+            }
+        }
     }
+
 }
 
 // MARK: - Supporting Functions
 
 extension CreateTabView {
     private func reset() {
+        autoSaveTask?.cancel()
+        autoSaveTask = nil
         text = ""
         blockItems = []
         focusedBlockID = nil
@@ -165,6 +178,8 @@ extension CreateTabView {
     }
 
     private func loadNote(_ note: SlateModel?) {
+        autoSaveTask?.cancel()
+        autoSaveTask = nil
         if let note = note {
             text = note.desc
             blockItems = NoteBlockUtility.splitIntoBlockItems(note.desc)
@@ -182,6 +197,7 @@ extension CreateTabView {
         withAnimation(.easeInOut(duration: 0.25)) {
             blockItems = NoteBlockUtility.splitIntoBlockItems(combined)
         }
+        autoSaveImmediately()
     }
 
     private func generateInitialTitle(from text: String) -> String {
@@ -197,7 +213,10 @@ extension CreateTabView {
             let title = try await client.generate(prompt: content, system: SystemPrompts.titleGeneration)
             let trimmedTitle = title.replacingOccurrences(of: "\r", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmedTitle.isEmpty {
-                await MainActor.run { note.title = trimmedTitle }
+                await MainActor.run {
+                    note.title = trimmedTitle
+                    try? note.modelContext?.save()
+                }
             }
         } catch {
             print("Failed to generate title: \(error.localizedDescription)")
